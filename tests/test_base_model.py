@@ -5,18 +5,18 @@ import torch.nn as nn
 from core.base_model import BaseModel
 
 # =====================================================================
-# MODÈLES FACTICES (DUMMY) POUR TESTER LA CLASSE ABSTRAITE
+# DUMMY MODELS FOR TESTING THE ABSTRACT BASE CLASS
 # =====================================================================
 
 
 class IncompleteModel(BaseModel):
-    """Sous-classe oubliant d'implémenter forward()."""
+    """Subclass missing an implementation for forward()."""
 
     pass
 
 
 class DummyModel(BaseModel):
-    """Sous-classe minimale valide pour tester les méthodes concrètes."""
+    """Minimal concrete subclass to test BaseModel methods."""
 
     def __init__(self, input_size: int = 4, output_size: int = 2):
         super().__init__(input_size, output_size)
@@ -28,7 +28,7 @@ class DummyModel(BaseModel):
 
 
 # =====================================================================
-# TESTS : ABC & __init__
+# TESTS: ABC & __init__
 # =====================================================================
 
 
@@ -52,7 +52,7 @@ def test_base_model_init_sets_attributes():
 
 
 # =====================================================================
-# TESTS : predict
+# TESTS: predict
 # =====================================================================
 
 
@@ -81,19 +81,19 @@ def test_predict_uses_eval_no_grad_and_restores_mode(
     assert not output.requires_grad
     assert observed_modes == [False]
     assert observed_grad_enabled == [False]
-    # L'état d'origine (train ou eval) est bien restauré
+    # Original train/eval mode is restored
     assert model.training is initial_training_mode
 
 
 def test_predict_is_deterministic_with_dropout():
     model = DummyModel(input_size=4, output_size=2)
-    model.train(True)  # Dropout actif normalement en mode train()
+    model.train(True)  # Dropout is active in train mode
 
     x = torch.randn(8, 4)
     out1 = model.predict(x)
     out2 = model.predict(x)
 
-    # Si eval() est bien activé dans predict(), le Dropout est désactivé -> sorties identiques
+    # Eval mode disables dropout, so outputs match
     assert torch.equal(out1, out2)
     assert model.training is True
 
@@ -103,24 +103,24 @@ def test_predict_restores_mode_even_on_exception(monkeypatch):
     model.train(True)
 
     def broken_forward(x):
-        raise RuntimeError("Crash simulé dans forward")
+        raise RuntimeError("Simulated crash in forward")
 
     monkeypatch.setattr(model, "forward", broken_forward)
 
-    with pytest.raises(RuntimeError, match="Crash simulé"):
+    with pytest.raises(RuntimeError, match="Simulated crash"):
         model.predict(torch.randn(2, 4))
 
-    # Le bloc finally doit avoir restauré le mode train()
+    # Finally block restores train mode
     assert model.training is True
 
 
 # =====================================================================
-# TESTS : count_parameters
+# TESTS: count_parameters
 # =====================================================================
 
 
 def test_count_parameters_all_trainable():
-    # nn.Linear(4, 2) : (4 * 2) poids + 2 biais = 10 paramètres
+    # nn.Linear(4, 2): 4 * 2 weights + 2 biases = 10 params
     model = DummyModel(input_size=4, output_size=2)
 
     assert model.count_parameters() == 10
@@ -129,7 +129,7 @@ def test_count_parameters_all_trainable():
 def test_count_parameters_ignores_frozen_parameters():
     model = DummyModel(input_size=4, output_size=2)
 
-    # On gèle les poids (8 params) et on ne laisse que les biais entraînables (2 params)
+    # Freeze weights (8 params), leaving only biases trainable (2 params)
     model.linear.weight.requires_grad = False
 
     assert model.count_parameters() == 2

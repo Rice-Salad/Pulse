@@ -1,60 +1,73 @@
 from itertools import pairwise
-
+import pytest
 import torch
 
 from models.mlp import MLP
 
+ARCHITECTURES = [
+    pytest.param(4, 2, [], id="no_hidden_layers"),
+    pytest.param(4, 2, [8], id="single_hidden_layer"),
+    pytest.param(4, 2, [8, 8], id="two_hidden_layers"),
+    pytest.param(10, 3, [16, 8, 4], id="deep_asymmetric"),
+]
 
-INPUT_SIZE = 4
-OUTPUT_SIZE = 2
-HIDDEN_LAYERS = [8, 8]
+
+def _expected_linear_params(input_size: int, output_size: int, hidden_layers: list[int]) -> int:
+    """Compute the number of parameters (weights + biases) across linear layers."""
+    dims = [input_size, *hidden_layers, output_size]
+    return sum(in_dim * out_dim + out_dim for in_dim, out_dim in pairwise(dims))
 
 
-def test_count_parameters():
-    model1 = MLP(
-        input_size=INPUT_SIZE, output_size=OUTPUT_SIZE, hidden_layers=HIDDEN_LAYERS
+@pytest.mark.parametrize(("input_size", "output_size", "hidden_layers"), ARCHITECTURES)
+def test_count_parameters(input_size: int, output_size: int, hidden_layers: list[int]) -> None:
+    """Verify that count_parameters() matches the formula and model parameters."""
+    model = MLP(
+        input_size=input_size,
+        output_size=output_size,
+        hidden_layers=list(hidden_layers),  # Defensive copy to avoid accidental mutation
     )
-    model2 = MLP(input_size=INPUT_SIZE, output_size=OUTPUT_SIZE, hidden_layers=[])
 
-    n_params1 = model1.count_parameters()
-    n_params2 = model2.count_parameters()
+    counted = model.count_parameters()
+    expected = _expected_linear_params(input_size, output_size, hidden_layers)
+    trainable_in_model = sum(p.numel() for p in model.parameters() if p.requires_grad)
 
-    norm_n_params1 = 0
-    for i, o in pairwise([INPUT_SIZE] + HIDDEN_LAYERS + [OUTPUT_SIZE]):
-        norm_n_params1 += i * o + o
-
-    norm_n_params2 = 0
-    for i, o in pairwise([INPUT_SIZE] + [OUTPUT_SIZE]):
-        norm_n_params2 += i * o + o
-
-    assert (
-        norm_n_params1 == n_params1
-    ), f"attendu {norm_n_params1} paramètres, obtenu : {n_params1}"
-    assert (
-        norm_n_params2 == n_params2
-    ), f"attendu {norm_n_params2} paramètres, obtenu : {n_params2}"
-
-
-def test_output_dimensions():
-    model1 = MLP(
-        input_size=INPUT_SIZE, output_size=OUTPUT_SIZE, hidden_layers=HIDDEN_LAYERS
+    assert counted == expected, (
+        f"Architecture ({input_size}, {hidden_layers}, {output_size}): "
+        f"expected {expected} parameters, got {counted}"
     )
-    model2 = MLP(input_size=INPUT_SIZE, output_size=OUTPUT_SIZE, hidden_layers=[])
+    assert counted == trainable_in_model, (
+        f"Mismatch between count_parameters() ({counted}) and model.parameters() ({trainable_in_model})"
+    )
 
-    batch_size = 5
-    expected_shape = (batch_size, OUTPUT_SIZE)
 
-    out1 = model1.predict(torch.randn(batch_size, INPUT_SIZE))
-    out2 = model2.predict(torch.randn(batch_size, INPUT_SIZE))
+@pytest.mark.parametrize("batch_size", [1, 5, 32])
+@pytest.mark.parametrize(("input_size", "output_size", "hidden_layers"), ARCHITECTURES)
+def test_output_dimensions_and_validity(
+    batch_size: int,
+    input_size: int,
+    output_size: int,
+    hidden_layers: list[int],
+) -> None:
+    """Verify shape, type, and finiteness of predict() outputs."""
+    generator = torch.Generator().manual_seed(42)
+    torch.manual_seed(42)
 
-    assert (
-        out1.shape == expected_shape
-    ), f"model1 : forme attendue {expected_shape}, obtenue : {tuple(out1.shape)}"
-    assert (
-        out2.shape == expected_shape
-    ), f"model2 : forme attendue {expected_shape}, obtenue : {tuple(out2.shape)}"
+    model = MLP(
+        input_size=input_size,
+        output_size=output_size,
+        hidden_layers=list(hidden_layers),
+    )
+    x = torch.randn(batch_size, input_size, generator=generator)
+
+    output = model.predict(x)
+
+    assert isinstance(output, torch.Tensor), f"Expected a torch.Tensor, got {type(output).__name__}"
+    expected_shape = (batch_size, output_size)
+    assert output.shape == expected_shape, (
+        f"Expected shape {expected_shape}, got {tuple(output.shape)}"
+    )
+    assert torch.isfinite(output).all(), "Output contains NaN or infinite values"
 
 
 if __name__ == "__main__":
-    test_count_parameters()
-    test_output_dimensions()
+    pytest.main([__file__, "-v"])

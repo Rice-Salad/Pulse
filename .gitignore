@@ -26,4 +26,7 @@ env/
 *.csv
 *.parquet
 checkpoints/
+checkpoints_demo/
 data/
+
+TODO.md

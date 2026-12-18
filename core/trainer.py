@@ -1,13 +1,14 @@
+from pathlib import Path
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
 from core.base_model import BaseModel
 
-from pathlib import Path
-
 
 class Trainer:
+    """Training and evaluation loop manager for PyTorch models."""
+
     def __init__(
         self,
         model: BaseModel,
@@ -21,19 +22,19 @@ class Trainer:
         self.device = self._validate_device(device)
 
         if not isinstance(model, BaseModel):
-            raise TypeError("model doit être un modèle BaseModel")
+            raise TypeError("model must be a BaseModel instance")
         if not isinstance(optimizer, torch.optim.Optimizer):
-            raise TypeError("optimizer doit être un optimizer PyTorch")
+            raise TypeError("optimizer must be a PyTorch optimizer")
         if not isinstance(loss_function, nn.Module):
-            raise TypeError("loss_function doit être un module PyTorch (nn.Module)")
+            raise TypeError("loss_function must be a PyTorch module (nn.Module)")
         if not isinstance(train_loader, DataLoader):
-            raise TypeError("train_loader doit être un DataLoader PyTorch")
+            raise TypeError("train_loader must be a PyTorch DataLoader")
         if val_loader is not None and not isinstance(val_loader, DataLoader):
-            raise TypeError("val_loader doit être None ou un DataLoader PyTorch")
+            raise TypeError("val_loader must be None or a PyTorch DataLoader")
         if isinstance(epochs, bool) or not isinstance(epochs, int):
-            raise TypeError("epochs doit être un int")
+            raise TypeError("epochs must be an int")
         if epochs <= 0:
-            raise ValueError("epochs doit être strictement positif")
+            raise ValueError("epochs must be strictly positive")
 
         self.model = model.to(self.device)
         self.optimizer = optimizer
@@ -45,24 +46,26 @@ class Trainer:
         self.epochs = epochs
 
     def _prepare_batch(self, batch: tuple | list):
+        """Validate a (inputs, targets) batch and move tensors to target device."""
         if not isinstance(batch, (tuple, list)):
-            raise TypeError("batch doit être une tuple ou un liste")
+            raise TypeError("batch must be a tuple or a list")
         if len(batch) != 2:
-            raise ValueError("batch doit contenir deux valeurs")
+            raise ValueError("batch must contain two elements")
 
-        inpt, target = batch
+        inputs, targets = batch
 
-        if not isinstance(inpt, torch.Tensor):
-            raise TypeError("input doit être un tenseur pytorch")
-        if not isinstance(target, torch.Tensor):
-            raise TypeError("target doit être un tenseur pytorch")
+        if not isinstance(inputs, torch.Tensor):
+            raise TypeError("input must be a PyTorch tensor")
+        if not isinstance(targets, torch.Tensor):
+            raise TypeError("target must be a PyTorch tensor")
 
-        inpt = inpt.to(self.device)
-        target = target.to(self.device)
+        inputs = inputs.to(self.device)
+        targets = targets.to(self.device)
 
-        return inpt, target
+        return inputs, targets
 
     def _train_epoch(self) -> float:
+        """Train for one epoch and return mean batch loss."""
         if not self.model.training:
             self.model.train()
 
@@ -83,19 +86,20 @@ class Trainer:
             return total_loss / len(self.train_loader)
 
     def fit(self) -> list[float]:
+        """Run training for all configured epochs and return loss history."""
         history = []
-        for epoch in range(self.epochs):
+        for _ in range(self.epochs):
             train_loss = self._train_epoch()
             history.append(train_loss)
 
         return history
 
     def evaluate(self) -> float:
+        """Compute average loss on val_loader without tracking gradients."""
         if self.val_loader is None:
-            raise ValueError("val_loader ne doit pas être None")
+            raise ValueError("val_loader must not be None")
 
         prev_mode = self.model.training
-
         self.model.eval()
 
         try:
@@ -107,7 +111,7 @@ class Trainer:
                     loss = self.loss_function(outputs, targets)
                     total_loss += loss.item()
         finally:
-            self.model.train(prev_mode)
+            self.model.train(prev_mode)  # Restore original train/eval mode
 
         if len(self.val_loader) == 0:
             return 0.0
@@ -115,79 +119,89 @@ class Trainer:
             return total_loss / len(self.val_loader)
 
     def save_model(self, path: str | Path) -> None:
+        """Save model weights to disk, creating parent directories if needed."""
         if isinstance(path, (str, Path)):
             path = Path(path)
         else:
-            raise TypeError("le chemin doit être un Path() ou un str")
+            raise TypeError("path must be a Path or a str")
 
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(self.model.state_dict(), path)
 
     def load_model(self, path: str | Path) -> None:
+        """Load model weights from disk onto the configured device."""
         if isinstance(path, (str, Path)):
             path = Path(path)
 
         if not path.is_file():
-            raise FileNotFoundError("Le fichier n'existe pas")
+            raise FileNotFoundError("File does not exist")
 
         state_dict = torch.load(path, map_location=self.device, weights_only=True)
         self.model.load_state_dict(state_dict=state_dict)
 
     def save_checkpoint(self, path: str | Path, epoch: int = 0) -> None:
+        """Save epoch, model weights, and optimizer state to a checkpoint file."""
         if not isinstance(path, (str, Path)):
-            raise TypeError("Le chemin spécifié n'est pas un str ou Path")
-        path=Path(path)
+            raise TypeError("Specified path is not a str or Path")
+        path = Path(path)
         if isinstance(epoch, bool) or not isinstance(epoch, int):
-            raise TypeError("epoch n'est pas un int")
-        if epoch < 0: raise ValueError("Il faut que epoch soit supérieur ou égale à 0")
-        folder=path.parent
-        if not folder.is_dir():
-            folder.mkdir(parents=True, exist_ok=True)
+            raise TypeError("epoch must be an int")
+        if epoch < 0:
+            raise ValueError("epoch must be greater than or equal to 0")
+
+        parent_dir = path.parent
+        if not parent_dir.is_dir():
+            parent_dir.mkdir(parents=True, exist_ok=True)
         if not path.is_file():
             path.touch(exist_ok=True)
-        torch.save({
-            "epoch": epoch,
-            "model_state_dict": self.model.state_dict(),
-            "optimizer_state_dict": self.optimizer.state_dict(),
-        }, path)
+
+        torch.save(
+            {
+                "epoch": epoch,
+                "model_state_dict": self.model.state_dict(),
+                "optimizer_state_dict": self.optimizer.state_dict(),
+            },
+            path,
+        )
 
     def load_checkpoint(self, path: str | Path) -> int:
+        """Restore model and optimizer states from a checkpoint and return saved epoch."""
         if not isinstance(path, (str, Path)):
-            raise TypeError("Le path doit être de type str ou pathlib.Path")
-        path=Path(path)
+            raise TypeError("path must be of type str or pathlib.Path")
+        path = Path(path)
         if not path.is_file():
-            raise FileNotFoundError("Le fichier n'existe pas")
+            raise FileNotFoundError("File does not exist")
+
         checkpoint = torch.load(path, map_location=self.device, weights_only=True)
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
         return checkpoint.get("epoch", 0)
-        
 
     @staticmethod
     def _validate_device(device: torch.device | str) -> torch.device:
+        """Validate device syntax and CUDA availability, returning a torch.device."""
         if not isinstance(device, (torch.device, str)):
-            raise TypeError("device doit être un str ou un torch.device")
+            raise TypeError("device must be a str or a torch.device")
 
-        # 1. Validation syntaxique
+        # 1. Syntax validation
         try:
             parsed_device = torch.device(device)
         except RuntimeError as e:
-            raise ValueError(f"Désignation de device invalide : '{device}'") from e
+            raise ValueError(f"Invalid device specification: '{device}'") from e
 
-        # 2. Validation matérielle (CUDA)
+        # 2. Hardware validation (CUDA)
         if parsed_device.type == "cuda":
             if not torch.cuda.is_available():
                 raise RuntimeError(
-                    f"Le device '{parsed_device}' est valide, mais CUDA n'est pas"
-                    " disponible."
+                    f"Device '{parsed_device}' is valid, but CUDA is not available."
                 )
             if (
                 parsed_device.index is not None
                 and parsed_device.index >= torch.cuda.device_count()
             ):
                 raise RuntimeError(
-                    f"Le device '{parsed_device}' est indisponible (seulement"
-                    f" {torch.cuda.device_count()} GPU détecté(s))."
+                    f"Device '{parsed_device}' is unavailable (only"
+                    f" {torch.cuda.device_count()} GPU(s) detected)."
                 )
 
         return parsed_device
