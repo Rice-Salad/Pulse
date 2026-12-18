@@ -4,8 +4,8 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader, TensorDataset, random_split
 
-from core.trainer import Trainer
-from models.mlp import MLP
+from pulse.core.trainer import Trainer
+from pulse.models.mlp import MLP
 
 
 def main() -> None:

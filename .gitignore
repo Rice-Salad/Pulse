@@ -1,25 +1,20 @@
-# Byte-compiled / cache
 __pycache__/
 *.py[cod]
 *$py.class
 
-# Build / packaging
 build/
 dist/
 *.egg-info/
 .eggs/
 
-# Tests & outils
 .pytest_cache/
 .coverage
 htmlcov/
 
-# Environnements virtuels
 .venv/
 venv/
 env/
 
-# Poids de modèles, checkpoints et datasets lourds
 *.pt
 *.pth
 *.ckpt
@@ -28,5 +23,8 @@ env/
 checkpoints/
 checkpoints_demo/
 data/
+
+.vscode/*
+!.vscode/settings.json
 
 TODO.md

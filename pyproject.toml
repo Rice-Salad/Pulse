@@ -1,15 +1,17 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pulse"
 version = "0.1.0"
-description = "Socle d'entraînement et modèles PyTorch"
+description = "Lightweight PyTorch training framework"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "torch",
+    "torch>=2.0.0",
 ]
 
 [tool.setuptools.packages.find]
-include = ["core*", "models*"]
+where = ["."]
+include = ["pulse*"]

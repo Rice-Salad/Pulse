@@ -1,6 +1,6 @@
 import torch
 
-from models.mlp import MLP
+from pulse.models.mlp import MLP
 
 
 def main() -> None:

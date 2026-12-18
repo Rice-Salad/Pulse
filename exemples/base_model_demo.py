@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 
-from core.base_model import BaseModel
+from pulse.core.base_model import BaseModel
 
 
 class LinearHeadModel(BaseModel):

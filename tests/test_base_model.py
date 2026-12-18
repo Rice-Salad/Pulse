@@ -2,7 +2,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from core.base_model import BaseModel
+from pulse.core.base_model import BaseModel
 
 # =====================================================================
 # DUMMY MODELS FOR TESTING THE ABSTRACT BASE CLASS

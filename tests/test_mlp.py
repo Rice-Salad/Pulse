@@ -2,7 +2,7 @@ from itertools import pairwise
 import pytest
 import torch
 
-from models.mlp import MLP
+from pulse.models.mlp import MLP
 
 ARCHITECTURES = [
     pytest.param(4, 2, [], id="no_hidden_layers"),
